@@ -1331,6 +1331,28 @@ button:disabled {
   flex: 0 0 auto;
 }
 
+.program-event-row select.program-field {
+  flex: 0 0 auto;
+}
+
+.program-event-row .badge,
+.program-event-row a {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.education-season {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.education-empty {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+}
+
 .attendance-toggle {
   display: inline-flex;
   flex-wrap: nowrap;

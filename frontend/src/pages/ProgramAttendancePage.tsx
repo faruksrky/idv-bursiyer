@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { Attendance, AttendanceStatus, ExcuseStatus, ProgramEvent } from '../api/client'
+import type { Attendance, AttendanceStatus, ExcuseStatus } from '../api/client'
 import { ActiveFilterChip } from '../components/search/ActiveFilterChip'
 import { ColumnFilterHeader, filterHeaderProps } from '../components/search/ColumnFilterHeader'
 import { FilterChips } from '../components/search/FilterChips'
@@ -14,13 +15,13 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import {
   buildAttendanceUpdatePayload,
   buildMonthOptions,
-  buildYearOptions,
   isPaymentEligible,
   needsExcuseText,
   parseApiErrorMessage,
   validateAttendanceDraft,
   type AttendanceDraft,
 } from '../utils/attendance'
+import { programGenderLabel } from '../utils/programs'
 import { attendanceLabel, formatIsoDate, formatPeriod, matchesQuery, monthLabels } from '../utils/search'
 
 const now = new Date()
@@ -37,9 +38,11 @@ const excuseStatusOptions = [
   { value: 'RED', label: 'Red' },
 ]
 
-type ProgramDraft = {
-  name: string
-  programDate: string
+function yearOptions(currentYear: number) {
+  return [currentYear + 1, currentYear, currentYear - 1, currentYear - 2].map((year) => ({
+    value: String(year),
+    label: String(year),
+  }))
 }
 
 function draftFromRow(row: Attendance): AttendanceDraft {
@@ -58,27 +61,15 @@ function draftsEqual(left: AttendanceDraft, right: AttendanceDraft): boolean {
   )
 }
 
-function programDraftFrom(program: ProgramEvent): ProgramDraft {
-  return {
-    name: program.name,
-    programDate: program.programDate ?? '',
-  }
-}
-
-function programDraftsEqual(left: ProgramDraft, right: ProgramDraft): boolean {
-  return left.name === right.name && left.programDate === right.programDate
-}
-
 export function ProgramAttendancePage() {
   const currentYear = now.getFullYear()
-  const [year, setYear] = useState(String(currentYear))
-  const [month, setMonth] = useState(String(now.getMonth() + 1))
+  const [searchParams] = useSearchParams()
+  const [year, setYear] = useState(searchParams.get('yil') ?? String(currentYear))
+  const [month, setMonth] = useState(searchParams.get('ay') ?? String(now.getMonth() + 1))
+  const [programFilter, setProgramFilter] = useState(searchParams.get('program') ?? '')
   const [search, setSearch] = useState('')
   const [attendanceFilter, setAttendanceFilter] = useState<AttendanceStatus | ''>('')
   const [drafts, setDrafts] = useState<Record<number, AttendanceDraft>>({})
-  const [newName, setNewName] = useState('')
-  const [newDate, setNewDate] = useState('')
-  const [programDrafts, setProgramDrafts] = useState<Record<number, ProgramDraft>>({})
   const [saveMessage, setSaveMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
   const debouncedSearch = useDebouncedValue(search)
   const queryClient = useQueryClient()
@@ -99,6 +90,20 @@ export function ProgramAttendancePage() {
     enabled: periodReady,
   })
 
+  const programs = useMemo(() => programsQuery.data ?? [], [programsQuery.data])
+  const selectedProgram = programs.find((program) => String(program.id) === programFilter) ?? null
+
+  // Ayda tek eğitim varsa onu seç; seçili eğitim bu ayda yoksa seçimi kaldır.
+  useEffect(() => {
+    if (!programsQuery.data) return
+    if (programFilter && !programsQuery.data.some((program) => String(program.id) === programFilter)) {
+      setProgramFilter('')
+    } else if (!programFilter && programsQuery.data.length === 1) {
+      const only = programsQuery.data[0]
+      if (only) setProgramFilter(String(only.id))
+    }
+  }, [programsQuery.data, programFilter])
+
   useEffect(() => {
     if (!data) {
       setDrafts({})
@@ -107,15 +112,10 @@ export function ProgramAttendancePage() {
     setDrafts(Object.fromEntries(data.map((row) => [row.id, draftFromRow(row)])))
   }, [data])
 
-  useEffect(() => {
-    if (!programsQuery.data) {
-      setProgramDrafts({})
-      return
-    }
-    setProgramDrafts(
-      Object.fromEntries(programsQuery.data.map((program) => [program.id, programDraftFrom(program)])),
-    )
-  }, [programsQuery.data])
+  const programRows = useMemo(
+    () => (data ?? []).filter((row) => !programFilter || String(row.programId) === programFilter),
+    [data, programFilter],
+  )
 
   const attendanceColumns = useMemo(
     () => ({
@@ -136,7 +136,7 @@ export function ProgramAttendancePage() {
     }),
     [drafts],
   )
-  const columns = useColumnFilters(data, attendanceColumns)
+  const columns = useColumnFilters(programRows, attendanceColumns)
 
   const filtered = useMemo(() => {
     return columns.filtered.filter((row) => {
@@ -162,13 +162,6 @@ export function ProgramAttendancePage() {
     })
   }, [data, drafts])
 
-  function refreshPeriod(nextYear: number, nextMonth: number) {
-    setYear(String(nextYear))
-    setMonth(String(nextMonth))
-    void queryClient.invalidateQueries({ queryKey: ['programs'] })
-    void queryClient.invalidateQueries({ queryKey: ['attendance'] })
-  }
-
   const attendanceMutation = useMutation({
     mutationFn: async (rows: Attendance[]) => {
       await Promise.all(
@@ -181,6 +174,7 @@ export function ProgramAttendancePage() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['attendance', yearNumber, monthNumber] })
+      void queryClient.invalidateQueries({ queryKey: ['season-programs'] })
       setSaveMessage({ type: 'success', text: 'Değişiklikler başarıyla kaydedildi.' })
     },
     onError: (mutationError) => {
@@ -192,42 +186,15 @@ export function ProgramAttendancePage() {
     },
   })
 
-  const createProgramMutation = useMutation({
-    mutationFn: (body: { name: string; programDate: string }) => api.createProgram(body),
-    onSuccess: (created) => {
-      setNewName('')
-      setNewDate('')
-      setSaveMessage({ type: 'success', text: 'Program eklendi.' })
-      refreshPeriod(created.year, created.month)
-    },
-    onError: (mutationError) => {
-      const message =
-        mutationError instanceof Error
-          ? parseApiErrorMessage(mutationError.message)
-          : 'Program eklenemedi.'
-      setSaveMessage({ type: 'error', text: message })
-    },
-  })
-
-  const updateProgramMutation = useMutation({
-    mutationFn: (program: { id: number; name: string; programDate: string }) =>
-      api.updateProgram(program.id, { name: program.name, programDate: program.programDate }),
-    onSuccess: (updated) => {
-      setSaveMessage({ type: 'success', text: 'Program güncellendi.' })
-      refreshPeriod(updated.year, updated.month)
-    },
-    onError: (mutationError) => {
-      const message =
-        mutationError instanceof Error
-          ? parseApiErrorMessage(mutationError.message)
-          : 'Program güncellenemedi.'
-      setSaveMessage({ type: 'error', text: message })
-    },
-  })
-
   const canReset = search.length > 0 || attendanceFilter !== '' || columns.active
   const hasChanges = changedRows.length > 0
-  const programs = programsQuery.data ?? []
+  const programOptions = [
+    { value: '', label: programs.length > 1 ? 'Bu aydaki tüm eğitimler' : 'Tümü' },
+    ...programs.map((program) => ({
+      value: String(program.id),
+      label: `${program.name} · ${formatIsoDate(program.programDate)} · ${programGenderLabel(program.gender)}`,
+    })),
+  ]
 
   function updateDraft(id: number, patch: Partial<AttendanceDraft>) {
     setDrafts((current) => {
@@ -258,75 +225,15 @@ export function ProgramAttendancePage() {
     attendanceMutation.mutate(changedRows)
   }
 
-  function handleCreateProgram(event: FormEvent) {
-    event.preventDefault()
-    const name = newName.trim()
-    if (!name) {
-      setSaveMessage({ type: 'error', text: 'Program adı zorunlu.' })
-      return
-    }
-    if (!newDate) {
-      setSaveMessage({ type: 'error', text: 'Tarih zorunlu.' })
-      return
-    }
-    createProgramMutation.mutate({ name, programDate: newDate })
-  }
-
-  function handleUpdateProgram(event: FormEvent, program: ProgramEvent) {
-    event.preventDefault()
-    const draft = programDrafts[program.id]
-    if (!draft) return
-    const name = draft.name.trim()
-    if (!name) {
-      setSaveMessage({ type: 'error', text: 'Program adı zorunlu.' })
-      return
-    }
-    if (!draft.programDate) {
-      setSaveMessage({ type: 'error', text: 'Tarih zorunlu.' })
-      return
-    }
-    updateProgramMutation.mutate({ id: program.id, name, programDate: draft.programDate })
-  }
-
   return (
     <section className="panel">
       <h2>Aylık Program Katılım</h2>
       <p className="panel-subtitle">
-        {formatPeriod(yearNumber, monthNumber)} döneminde program adı ve tarihini ekleyin. Her bursiyer için
-        katıldı veya katılmadı işaretleyin. Tarih, programın görüneceği ayı belirler. Başkan kontenjanı bu listeye
-        dahil edilmez.
+        {formatPeriod(yearNumber, monthNumber)} dönemindeki eğitimi seçin ve her bursiyer için katıldı veya
+        katılmadı işaretleyin. Kızlara veya erkeklere ayrı yapılan eğitimlerde listede yalnızca o bursiyerler
+        görünür. Eğitim eklemek veya düzenlemek için <Link to="/">Eğitimler</Link> sayfasını kullanın. Başkan
+        kontenjanı bu listeye dahil edilmez.
       </p>
-
-      <form className="program-add-form" onSubmit={handleCreateProgram}>
-        <div className="filter-select">
-          <label className="filter-select__label" htmlFor="program-name">
-            Program adı
-          </label>
-          <input
-            id="program-name"
-            className="program-field"
-            value={newName}
-            maxLength={255}
-            onChange={(event) => setNewName(event.target.value)}
-            placeholder="Örn. Seminer"
-          />
-        </div>
-        <div className="filter-select">
-          <label className="filter-select__label" htmlFor="program-date">
-            Tarih
-          </label>
-          <input
-            id="program-date"
-            className="program-field"
-            type="date"
-            value={newDate}
-            onChange={(event) => setNewDate(event.target.value)}
-          />
-        </div>
-        <LoadingButton type="submit" loading={createProgramMutation.isPending}>
-          Program ekle
-        </LoadingButton>
-      </form>
 
       <div className="filter-toolbar">
         <FilterSelect
@@ -334,19 +241,29 @@ export function ProgramAttendancePage() {
           value={year}
           onChange={(value) => {
             setYear(value)
+            setProgramFilter('')
             setSaveMessage(null)
           }}
-          options={buildYearOptions(currentYear)}
+          options={yearOptions(currentYear)}
         />
         <FilterSelect
           label="Ay"
           value={month}
           onChange={(value) => {
             setMonth(value)
+            setProgramFilter('')
             setSaveMessage(null)
           }}
           options={buildMonthOptions(monthLabels)}
         />
+        {programs.length > 0 && (
+          <FilterSelect
+            label="Eğitim"
+            value={programFilter}
+            onChange={(value) => setProgramFilter(value)}
+            options={programOptions}
+          />
+        )}
         <FilterSelect
           label="Katılım"
           value={attendanceFilter}
@@ -354,6 +271,13 @@ export function ProgramAttendancePage() {
           options={attendanceFilterOptions}
         />
       </div>
+
+      {selectedProgram && (
+        <p className="panel-subtitle">
+          <strong>{selectedProgram.name}</strong> · {formatIsoDate(selectedProgram.programDate)} · Katılımcılar:{' '}
+          {programGenderLabel(selectedProgram.gender)}
+        </p>
+      )}
 
       <div className="toolbar">
         <TableSearchBar
@@ -378,65 +302,21 @@ export function ProgramAttendancePage() {
         )}
       </FilterChips>
 
-      <div className="program-event-list">
-        <h3>Bu aydaki programlar</h3>
-        {programsQuery.isLoading && <p>Programlar yükleniyor…</p>}
-        {programsQuery.error && <p className="error">Program listesi alınamadı.</p>}
-        {programsQuery.data && programs.length === 0 && (
-          <p>Bu ay için program yok. Program adı ve tarihini girip Program ekle ile ekleyin.</p>
-        )}
-        {programs.map((program) => {
-          const draft = programDrafts[program.id] ?? programDraftFrom(program)
-          const unchanged = programDraftsEqual(draft, programDraftFrom(program))
-          const updating =
-            updateProgramMutation.isPending && updateProgramMutation.variables?.id === program.id
-          return (
-            <form
-              key={program.id}
-              className="program-event-row"
-              onSubmit={(event) => handleUpdateProgram(event, program)}
-            >
-              <input
-                className="program-field"
-                type="text"
-                aria-label={`${program.name} adı`}
-                value={draft.name}
-                maxLength={255}
-                onChange={(event) =>
-                  setProgramDrafts((current) => ({
-                    ...current,
-                    [program.id]: { ...draft, name: event.target.value },
-                  }))
-                }
-              />
-              <input
-                className="program-field"
-                type="date"
-                aria-label={`${program.name} tarihi`}
-                value={draft.programDate}
-                onChange={(event) =>
-                  setProgramDrafts((current) => ({
-                    ...current,
-                    [program.id]: { ...draft, programDate: event.target.value },
-                  }))
-                }
-              />
-              <button type="submit" className="btn-secondary" disabled={unchanged || updating}>
-                {updating ? 'Kaydediliyor…' : 'Güncelle'}
-              </button>
-            </form>
-          )
-        })}
-      </div>
+      {programsQuery.error && <p className="error">Eğitim listesi alınamadı.</p>}
+      {programsQuery.data && programs.length === 0 && (
+        <p>
+          Bu ay için eğitim yok. Eğitimi <Link to="/">Eğitimler</Link> sayfasından ekleyin.
+        </p>
+      )}
 
       {(isLoading || programsQuery.isLoading) && <p>Yükleniyor…</p>}
       {error && <p className="error">Katılım listesi alınamadı.</p>}
 
-      {data && programs.length > 0 && data.length === 0 && (
+      {data && programs.length > 0 && programRows.length === 0 && (
         <p>İşaretlenecek aktif bursiyer yok.</p>
       )}
 
-      {data && data.length > 0 && (
+      {programRows.length > 0 && (
         <div className="table-scroll">
         <table className="data-table data-table--nowrap">
           <thead>
@@ -531,7 +411,7 @@ export function ProgramAttendancePage() {
         </div>
       )}
 
-      {data && data.length > 0 && (
+      {programRows.length > 0 && (
         <div className="form-actions">
           <LoadingButton
             loading={attendanceMutation.isPending}

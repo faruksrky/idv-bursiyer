@@ -33,6 +33,9 @@ public class MonthlyProgram {
     private String location;
     private String note;
 
+    /** KIZ, ERKEK veya null (karma). */
+    private String gender;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -91,5 +94,13 @@ public class MonthlyProgram {
 
     public void setNote(String note) {
         this.note = note;
+    }
+
+    public String getGender() {
+        return gender;
+    }
+
+    public void setGender(String gender) {
+        this.gender = gender;
     }
 }

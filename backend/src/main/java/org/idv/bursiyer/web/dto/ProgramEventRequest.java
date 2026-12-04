@@ -4,5 +4,7 @@ import java.time.LocalDate;
 
 public record ProgramEventRequest(
         String name,
-        LocalDate programDate
+        LocalDate programDate,
+        /** KIZ, ERKEK veya null/boş (karma). */
+        String gender
 ) {}

@@ -9,7 +9,7 @@ import { PaymentHistoryPage } from './pages/PaymentHistoryPage'
 import { ApplicationFormPage } from './pages/ApplicationFormPage'
 import { ApplicationsPage } from './pages/ApplicationsPage'
 import { GraduatesPage } from './pages/GraduatesPage'
-import { HomePage } from './pages/HomePage'
+import { EducationsPage } from './pages/EducationsPage'
 import { LoginPage } from './pages/LoginPage'
 import { ProgramAttendancePage } from './pages/ProgramAttendancePage'
 import { ScholarRenewalsPage } from './pages/ScholarRenewalsPage'
@@ -42,7 +42,7 @@ export default function App() {
                 </AuthGuard>
               }
             >
-              <Route index element={<HomePage />} />
+              <Route index element={<EducationsPage />} />
               <Route path="bursiyerler" element={<ScholarsPage />} />
               <Route path="yenileme" element={<ScholarRenewalsPage />} />
               <Route path="mezunlar" element={<GraduatesPage />} />

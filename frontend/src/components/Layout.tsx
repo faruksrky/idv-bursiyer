@@ -4,7 +4,7 @@ import { LogoBrand } from './Logo'
 import { NavSearch } from './search/NavSearch'
 
 const navItems = [
-  { to: '/', label: 'Ana Sayfa', icon: '⌂' },
+  { to: '/', label: 'Eğitimler', icon: '📅' },
   { to: '/bursiyerler', label: 'Bursiyerler', icon: '👥' },
   { to: '/yenileme', label: 'Yenileme', icon: '↻' },
   { to: '/basvurular', label: 'Başvurular', icon: '📝' },

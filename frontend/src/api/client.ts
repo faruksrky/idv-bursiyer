@@ -44,9 +44,18 @@ export interface ProgramEvent {
   month: number
   name: string
   programDate: string | null
+  /** null: karma program */
+  gender: GenderFilter | null
 }
 
 export type GenderFilter = 'KIZ' | 'ERKEK'
+
+export interface ProgramSummary extends ProgramEvent {
+  attendedCount: number
+  totalCount: number
+}
+
+export type ProgramEventBody ={ name: string; programDate: string; gender: GenderFilter | null }
 
 export interface AccountingExportRow {
   rowNumber: number
@@ -475,12 +484,14 @@ export const api = {
     request<Attendance[]>(`/api/v1/programs/attendance?year=${year}&month=${month}`),
   programs: (year: number, month: number) =>
     request<ProgramEvent[]>(`/api/v1/programs?year=${year}&month=${month}`),
-  createProgram: (body: { name: string; programDate: string }) =>
+  seasonPrograms: (academicYear: number) =>
+    request<ProgramSummary[]>(`/api/v1/programs/season?academicYear=${academicYear}`),
+  createProgram: (body: ProgramEventBody) =>
     request<ProgramEvent>('/api/v1/programs', {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  updateProgram: (id: number, body: { name: string; programDate: string }) =>
+  updateProgram: (id: number, body: ProgramEventBody) =>
     request<ProgramEvent>(`/api/v1/programs/${id}`, {
       method: 'PUT',
       body: JSON.stringify(body),

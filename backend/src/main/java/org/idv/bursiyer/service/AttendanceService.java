@@ -12,6 +12,7 @@ import org.idv.bursiyer.repository.ProgramAttendanceRepository;
 import org.idv.bursiyer.repository.ScholarRepository;
 import org.idv.bursiyer.web.dto.AttendanceUpdateRequest;
 import org.idv.bursiyer.web.dto.ProgramEventRequest;
+import org.idv.bursiyer.web.dto.ProgramSummaryResponse;
 import org.idv.bursiyer.web.dto.ScholarProgramAttendanceResponse;
 import org.idv.bursiyer.web.dto.ScholarSeasonAttendanceResponse;
 import org.springframework.http.HttpStatus;
@@ -24,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -66,10 +68,12 @@ public class AttendanceService {
             Integer month,
             AttendanceStatus attendanceStatus
     ) {
-        scholarRepository.findById(scholarId)
+        Scholar scholar = scholarRepository.findById(scholarId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bursiyer bulunamadı"));
+        String scholarGender = PersonGenders.fromName(scholar.getFirstName());
 
         return attendanceRepository.findByScholarIdWithProgram(scholarId).stream()
+                .filter(row -> appliesTo(row.getProgram(), scholarGender))
                 .filter(row -> year == null || row.getProgram().getYear() == year)
                 .filter(row -> month == null || row.getProgram().getMonth() == month)
                 .filter(row -> attendanceStatus == null || row.getAttendanceStatus() == attendanceStatus)
@@ -79,17 +83,20 @@ public class AttendanceService {
 
     @Transactional(readOnly = true)
     public List<ScholarSeasonAttendanceResponse> listScholarSeasonAttendance(Long scholarId, int academicYear) {
-        scholarRepository.findById(scholarId)
+        Scholar scholar = scholarRepository.findById(scholarId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bursiyer bulunamadı"));
+        String scholarGender = PersonGenders.fromName(scholar.getFirstName());
 
         Map<String, List<ProgramAttendance>> attendanceByPeriod = attendanceRepository
                 .findByScholarIdWithProgram(scholarId)
                 .stream()
+                .filter(row -> appliesTo(row.getProgram(), scholarGender))
                 .collect(Collectors.groupingBy(row -> periodKey(row.getProgram().getYear(), row.getProgram().getMonth())));
 
         Map<String, List<MonthlyProgram>> programsByPeriod = programRepository
                 .findInAcademicSeason(academicYear, academicYear + 1)
                 .stream()
+                .filter(program -> appliesTo(program, scholarGender))
                 .collect(Collectors.groupingBy(program -> periodKey(program.getYear(), program.getMonth())));
 
         List<ScholarSeasonAttendanceResponse> rows = new ArrayList<>();
@@ -182,6 +189,38 @@ public class AttendanceService {
                 .toList();
     }
 
+    /** Eğitimler sayfası: bir eğitim-öğretim yılındaki (Ekim–Temmuz) tüm eğitimler ve katılım özetleri. */
+    @Transactional
+    public List<ProgramSummaryResponse> listSeasonPrograms(int academicYear) {
+        if (academicYear < 2000 || academicYear > 2100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Geçersiz sezon");
+        }
+        List<MonthlyProgram> programs = programRepository.findInAcademicSeason(academicYear, academicYear + 1).stream()
+                .sorted(Comparator
+                        .comparing(MonthlyProgram::getProgramDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(MonthlyProgram::getId))
+                .toList();
+        if (programs.isEmpty()) {
+            return List.of();
+        }
+
+        Set<Long> presidentQuota = presidentQuotaScholarIds();
+        Set<Long> visibleScholars = activeTakipScholarIds(presidentQuota);
+        List<ProgramSummaryResponse> rows = new ArrayList<>();
+        for (MonthlyProgram program : programs) {
+            ensureAttendanceRows(program, presidentQuota);
+            List<ProgramAttendance> attendances = attendanceRepository.findByProgramIdWithScholar(program.getId()).stream()
+                    .filter(row -> visibleScholars.contains(row.getScholar().getId()))
+                    .filter(row -> appliesTo(program, PersonGenders.fromName(row.getScholar().getFirstName())))
+                    .toList();
+            long attended = attendances.stream()
+                    .filter(row -> row.getAttendanceStatus() == AttendanceStatus.KATILDI)
+                    .count();
+            rows.add(ProgramSummaryResponse.from(program, attended, attendances.size()));
+        }
+        return rows;
+    }
+
     @Transactional
     public MonthlyProgram createProgram(ProgramEventRequest request) {
         String name = requireName(request == null ? null : request.name());
@@ -197,6 +236,7 @@ public class AttendanceService {
         program.setMonth(month);
         program.setName(name);
         program.setProgramDate(programDate);
+        program.setGender(normalizeGender(request.gender()));
         MonthlyProgram saved = programRepository.save(program);
         ensureAttendanceRows(saved, presidentQuotaScholarIds());
         return saved;
@@ -223,7 +263,10 @@ public class AttendanceService {
         program.setProgramDate(programDate);
         program.setYear(year);
         program.setMonth(month);
-        return programRepository.save(program);
+        program.setGender(normalizeGender(request.gender()));
+        MonthlyProgram saved = programRepository.save(program);
+        ensureAttendanceRows(saved, presidentQuotaScholarIds());
+        return saved;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -241,6 +284,7 @@ public class AttendanceService {
         Set<Long> visibleScholars = activeTakipScholarIds(presidentQuota);
         return attendanceRepository.findByProgramPeriod(year, month).stream()
                 .filter(row -> visibleScholars.contains(row.getScholar().getId()))
+                .filter(row -> appliesTo(row.getProgram(), PersonGenders.fromName(row.getScholar().getFirstName())))
                 .sorted(PERIOD_ORDER)
                 .toList();
     }
@@ -304,6 +348,9 @@ public class AttendanceService {
             if (presidentQuota.contains(scholar.getId()) || byScholarId.containsKey(scholar.getId())) {
                 continue;
             }
+            if (!appliesTo(program, PersonGenders.fromName(scholar.getFirstName()))) {
+                continue;
+            }
             ProgramAttendance attendance = new ProgramAttendance();
             attendance.setProgram(program);
             attendance.setScholar(scholar);
@@ -331,6 +378,29 @@ public class AttendanceService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Program adı en fazla 255 karakter olabilir");
         }
         return trimmed;
+    }
+
+    /**
+     * Program bu bursiyeri kapsıyor mu? Karma programlar herkesi kapsar. Cinsiyeti addan
+     * çıkarılamayan bursiyerler (ör. yabancı isimler) gözden kaçmasın diye her iki listede de görünür.
+     */
+    static boolean appliesTo(MonthlyProgram program, String scholarGender) {
+        String programGender = program.getGender();
+        if (programGender == null || scholarGender == null) {
+            return true;
+        }
+        return programGender.equals(scholarGender);
+    }
+
+    static String normalizeGender(String gender) {
+        if (gender == null || gender.isBlank()) {
+            return null;
+        }
+        String value = gender.trim().toUpperCase(Locale.ROOT);
+        if (PersonGenders.KIZ.equals(value) || PersonGenders.ERKEK.equals(value)) {
+            return value;
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Program türü KIZ, ERKEK veya boş (karma) olmalı");
     }
 
     private static LocalDate requireDate(LocalDate programDate) {

@@ -5,6 +5,7 @@ import org.idv.bursiyer.web.dto.AttendanceResponse;
 import org.idv.bursiyer.web.dto.AttendanceUpdateRequest;
 import org.idv.bursiyer.web.dto.ProgramEventRequest;
 import org.idv.bursiyer.web.dto.ProgramEventResponse;
+import org.idv.bursiyer.web.dto.ProgramSummaryResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,6 +37,12 @@ public class ProgramAttendanceController {
         return attendanceService.listPrograms(year, month).stream()
                 .map(ProgramEventResponse::from)
                 .toList();
+    }
+
+    /** academicYear=2026 → 2026–2027 sezonu (Ekim 2026 – Temmuz 2027). */
+    @GetMapping("/season")
+    public List<ProgramSummaryResponse> listSeasonPrograms(@RequestParam int academicYear) {
+        return attendanceService.listSeasonPrograms(academicYear);
     }
 
     @PostMapping

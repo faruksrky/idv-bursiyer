@@ -8,7 +8,8 @@ public record ProgramEventResponse(
         int year,
         int month,
         String name,
-        LocalDate programDate
+        LocalDate programDate,
+        String gender
 ) {
     public static ProgramEventResponse from(MonthlyProgram program) {
         return new ProgramEventResponse(
@@ -16,7 +17,8 @@ public record ProgramEventResponse(
                 program.getYear(),
                 program.getMonth(),
                 program.getName(),
-                program.getProgramDate()
+                program.getProgramDate(),
+                program.getGender()
         );
     }
 }
