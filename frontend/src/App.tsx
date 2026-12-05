@@ -11,6 +11,8 @@ import { ApplicationsPage } from './pages/ApplicationsPage'
 import { GraduatesPage } from './pages/GraduatesPage'
 import { EducationsPage } from './pages/EducationsPage'
 import { LoginPage } from './pages/LoginPage'
+import { MemberDetailPage } from './pages/MemberDetailPage'
+import { MembersPage } from './pages/MembersPage'
 import { ProgramAttendancePage } from './pages/ProgramAttendancePage'
 import { ScholarRenewalsPage } from './pages/ScholarRenewalsPage'
 import { ScholarsPage } from './pages/ScholarsPage'
@@ -48,6 +50,8 @@ export default function App() {
               <Route path="mezunlar" element={<GraduatesPage />} />
               <Route path="basvurular" element={<ApplicationsPage />} />
               <Route path="program-katilim" element={<ProgramAttendancePage />} />
+              <Route path="cari" element={<MembersPage />} />
+              <Route path="cari/:id" element={<MemberDetailPage />} />
               <Route path="muhasebe" element={<AccountingPage />} />
               <Route path="muhasebe/odeme-gecmisi" element={<PaymentHistoryPage />} />
             </Route>

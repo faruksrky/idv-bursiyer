@@ -71,6 +71,53 @@ export interface AccountingExportRow {
   suggestedAmount: number | null
 }
 
+export interface MemberSummary {
+  id: number
+  fullName: string
+  pledgedScholarships: number
+  monthlyScholarship: number
+  monthlyDues: number
+  followUpBy: string | null
+  /** yyyy-MM */
+  accrualStart: string
+  active: boolean
+  note: string | null
+  totalAccrued: number
+  totalCollected: number
+  balance: number
+}
+
+export interface MemberBody {
+  fullName: string
+  pledgedScholarships: number
+  monthlyDues: number
+  followUpBy: string | null
+  accrualStart: string
+  active: boolean
+  note: string | null
+}
+
+export type MemberTransactionType = 'BURS_TAHAKKUK' | 'AIDAT_TAHAKKUK' | 'TAHSILAT'
+
+export interface MemberTransaction {
+  id: number
+  type: MemberTransactionType
+  typeLabel: string
+  periodYear: number | null
+  periodMonth: number | null
+  transactionDate: string
+  description: string | null
+  debit: number | null
+  credit: number | null
+  balance: number
+  createdBy: string | null
+}
+
+export interface AccrualResult {
+  createdCount: number
+  throughPeriod: string
+}
+
 export interface ScholarImportResult {
   created: number
   updated: number
@@ -484,6 +531,25 @@ export const api = {
     request<Attendance[]>(`/api/v1/programs/attendance?year=${year}&month=${month}`),
   programs: (year: number, month: number) =>
     request<ProgramEvent[]>(`/api/v1/programs?year=${year}&month=${month}`),
+  members: () => request<MemberSummary[]>('/api/v1/members'),
+  member: (id: number) => request<MemberSummary>(`/api/v1/members/${id}`),
+  createMember: (body: MemberBody) =>
+    request<MemberSummary>('/api/v1/members', { method: 'POST', body: JSON.stringify(body) }),
+  updateMember: (id: number, body: MemberBody) =>
+    request<MemberSummary>(`/api/v1/members/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  memberTransactions: (id: number) => request<MemberTransaction[]>(`/api/v1/members/${id}/transactions`),
+  addMemberCollection: (id: number, body: { transactionDate: string; amount: number; description: string | null }) =>
+    request<MemberSummary>(`/api/v1/members/${id}/collections`, { method: 'POST', body: JSON.stringify(body) }),
+  deleteMemberCollection: (transactionId: number) =>
+    request<MemberSummary>(`/api/v1/members/transactions/${transactionId}`, { method: 'DELETE' }),
+  accrueMembers: () => request<AccrualResult>('/api/v1/members/accrue', { method: 'POST' }),
+  importMembers: (file: File, accrualStart: string) =>
+    uploadFile<ScholarImportResult>(
+      `/api/v1/members/import?accrualStart=${encodeURIComponent(accrualStart)}`,
+      file,
+    ),
+  exportMemberLedger: (id: number) => downloadFile(`/api/v1/members/${id}/export/excel`, `cari-dokum-${id}.xlsx`),
+  exportMembers: () => downloadFile('/api/v1/members/export/excel', 'bagisci-carileri.xlsx'),
   seasonPrograms: (academicYear: number) =>
     request<ProgramSummary[]>(`/api/v1/programs/season?academicYear=${academicYear}`),
   createProgram: (body: ProgramEventBody) =>

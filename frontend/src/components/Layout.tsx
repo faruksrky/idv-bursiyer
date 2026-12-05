@@ -10,6 +10,7 @@ const navItems = [
   { to: '/basvurular', label: 'Başvurular', icon: '📝' },
   { to: '/mezunlar', label: 'Mezunlar', icon: '🎓' },
   { to: '/program-katilim', label: 'Program Katılım', icon: '✓' },
+  { to: '/cari', label: 'Bağışçı Cari', icon: '💼' },
   { to: '/muhasebe', label: 'Muhasebe', icon: '₺' },
 ]
 
