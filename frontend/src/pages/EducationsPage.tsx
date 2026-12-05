@@ -50,8 +50,6 @@ export function EducationsPage() {
     queryFn: () => api.seasonPrograms(academicYear),
   })
 
-  const healthQuery = useQuery({ queryKey: ['health'], queryFn: api.health })
-
   useEffect(() => {
     setDrafts(Object.fromEntries((programsQuery.data ?? []).map((program) => [program.id, draftFrom(program)])))
   }, [programsQuery.data])
@@ -276,31 +274,6 @@ export function EducationsPage() {
               )
             })}
           </div>
-        )}
-      </section>
-
-      <section className="panel">
-        <h3>Sistem</h3>
-        {healthQuery.isLoading && <p>Backend bağlantısı kontrol ediliyor…</p>}
-        {healthQuery.error && (
-          <p className="error">Backend bağlantısı kurulamadı. PostgreSQL ve backend servisini başlatın.</p>
-        )}
-        {healthQuery.data && (
-          <ul className="info-list">
-            <li>
-              <strong>Durum:</strong> {healthQuery.data.status}
-            </li>
-            <li>
-              <strong>Mülakat eşiği:</strong> {healthQuery.data.interviewPassThreshold} / 105
-            </li>
-            <li>
-              <strong>Komite üye sayısı:</strong> {healthQuery.data.committeeMemberCount}
-            </li>
-            <li>
-              <strong>Mülakat gelir eşiği:</strong>{' '}
-              {healthQuery.data.familyIncomeInterviewMax.toLocaleString('tr-TR')} TL
-            </li>
-          </ul>
         )}
       </section>
 

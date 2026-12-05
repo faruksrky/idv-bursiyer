@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { MemberSummary } from '../api/client'
@@ -39,7 +39,6 @@ export function MembersPage() {
   const [onlyDebt, setOnlyDebt] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [draft, setDraft] = useState<Draft>(emptyDraft)
-  const [importStart, setImportStart] = useState(currentYearMonth())
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
   const debouncedSearch = useDebouncedValue(search)
 
@@ -93,34 +92,6 @@ export function MembersPage() {
     onError: (error) => setMessage({ type: 'error', text: errorText(error, 'Bağışçı eklenemedi.') }),
   })
 
-  const accrueMutation = useMutation({
-    mutationFn: api.accrueMembers,
-    onSuccess: (result) => {
-      setMessage({
-        type: 'success',
-        text:
-          result.createdCount > 0
-            ? `${result.createdCount} tahakkuk kaydı oluşturuldu (${result.throughPeriod} dahil).`
-            : `Eksik tahakkuk yok; ${result.throughPeriod} dahil hepsi işlenmiş.`,
-      })
-      refresh()
-    },
-    onError: (error) => setMessage({ type: 'error', text: errorText(error, 'Tahakkuk çalıştırılamadı.') }),
-  })
-
-  const importMutation = useMutation({
-    mutationFn: (file: File) => api.importMembers(file, importStart),
-    onSuccess: (result) => {
-      const errors = result.errors.length ? ` Hatalar: ${result.errors.join('; ')}` : ''
-      setMessage({
-        type: result.errors.length ? 'error' : 'success',
-        text: `${result.created} yeni, ${result.updated} güncellendi, ${result.skipped} atlandı.${errors}`,
-      })
-      refresh()
-    },
-    onError: (error) => setMessage({ type: 'error', text: errorText(error, 'Excel içe aktarılamadı.') }),
-  })
-
   function handleCreate(event: FormEvent) {
     event.preventDefault()
     const name = draft.fullName.trim()
@@ -141,25 +112,15 @@ export function MembersPage() {
     })
   }
 
-  function handleImport(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    if (!importStart) {
-      setMessage({ type: 'error', text: 'Önce yeni bağışçılar için tahakkuk başlangıç ayını seçin.' })
-      return
-    }
-    importMutation.mutate(file)
-  }
-
   return (
     <div className="page-stack">
       <section className="panel">
         <h2>Bağışçı Cari</h2>
         <p className="panel-subtitle">
-          Taahhüt edilen burs adedi (adet × aylık burs tutarı) ve aylık aidat her ay otomatik olarak cariye borç
-          yazılır. Gelen ödemeleri bağışçının detayından <strong>tahsilat</strong> olarak girin; bakiyeden düşer.
-          Burs, sezonun 9 ayında (Ekim–Haziran) tahakkuk eder; aidat her ay.
+          Bağışçıları bir kez elle girin. Taahhüt edilen burs adedi her ay (Ekim–Haziran, sezonun 9 ayı) aylık burs
+          tutarı olarak cariye tahakkuk eder ve bakiyeye eklenir. Aylık aidat da her ay otomatik yazılır. Ödeme
+          geldikçe kişinin detayından tahsilat girin; bakiyeden düşer. İhtiyaç anında o kişinin cari dökümünü Excel
+          olarak alın.
         </p>
 
         <div className="prescreen-stats member-stats">
@@ -189,9 +150,6 @@ export function MembersPage() {
           <button type="button" className="btn-secondary" onClick={() => setShowForm((v) => !v)}>
             {showForm ? 'Formu kapat' : '+ Bağışçı ekle'}
           </button>
-          <LoadingButton type="button" loading={accrueMutation.isPending} onClick={() => accrueMutation.mutate()}>
-            Tahakkuku şimdi çalıştır
-          </LoadingButton>
           <button type="button" className="btn-secondary" onClick={() => void api.exportMembers()}>
             Listeyi Excel'e aktar
           </button>
@@ -228,26 +186,6 @@ export function MembersPage() {
           </form>
         )}
 
-        <details className="member-import">
-          <summary>Excel'den toplu yükle (AİDAT VE BURS TABLOSU)</summary>
-          <p className="panel-subtitle">
-            "ADI SOYADI", burs adedi ("… BURS 9 AY"), "AİDAT/AY" ve "KİM ARASIN" sütunları okunur; "G.TOPLAM" satırı
-            atlanır. Aynı isim varsa burs adedi, aidat ve takip eden güncellenir. Başlangıç ayı yalnızca yeni
-            eklenenler için kullanılır.
-          </p>
-          <div className="program-add-form">
-            <div className="filter-select">
-              <label className="filter-select__label" htmlFor="import-start">Tahakkuk başlangıcı</label>
-              <input id="import-start" className="program-field" type="month" value={importStart}
-                onChange={(e) => setImportStart(e.target.value)} />
-            </div>
-            <label className="btn-secondary member-file">
-              {importMutation.isPending ? 'Yükleniyor…' : 'Excel dosyası seç'}
-              <input type="file" accept=".xlsx,.xls" hidden onChange={handleImport} disabled={importMutation.isPending} />
-            </label>
-          </div>
-        </details>
-
         <div className="filter-toolbar">
           <FilterSelect label="Kim arasın" value={followUpFilter} onChange={setFollowUpFilter} options={followUpOptions} />
           <FilterSelect
@@ -268,7 +206,7 @@ export function MembersPage() {
         {membersQuery.isLoading && <p>Yükleniyor…</p>}
         {membersQuery.error && <p className="error">Bağışçı listesi alınamadı.</p>}
         {membersQuery.data && members.length === 0 && (
-          <p>Henüz bağışçı yok. Yukarıdan ekleyin ya da Excel'den toplu yükleyin.</p>
+          <p>Henüz bağışçı yok. Yukarıdan bir kez ekleyin; sonraki ayların tahakkuku kendiliğinden işlenir.</p>
         )}
 
         {filtered.length > 0 && (
