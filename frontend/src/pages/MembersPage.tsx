@@ -9,7 +9,7 @@ import { LoadingButton } from '../components/ui/LoadingButton'
 import { Snackbar } from '../components/ui/Snackbar'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { parseApiErrorMessage } from '../utils/attendance'
-import { currentYearMonth, formatMoney, formatYearMonth, parseMoneyInput } from '../utils/members'
+import { currentYearMonth, formatMoney, parseMoneyInput } from '../utils/members'
 import { matchesQuery } from '../utils/search'
 
 type Draft = {
@@ -58,20 +58,16 @@ export function MembersPage() {
         (m) =>
           matchesQuery(debouncedSearch, m.fullName, m.followUpBy) &&
           (!followUpFilter || m.followUpBy === followUpFilter) &&
-          (!onlyDebt || m.balance > 0),
+          (!onlyDebt || m.grandTotal > 0),
       ),
     [members, debouncedSearch, followUpFilter, onlyDebt],
   )
 
   const totals = useMemo(() => {
-    const active = filtered.filter((m) => m.active)
     return {
-      pledged: active.reduce((sum, m) => sum + m.pledgedScholarships, 0),
-      monthlyScholarship: active.reduce((sum, m) => sum + m.monthlyScholarship, 0),
-      monthlyDues: active.reduce((sum, m) => sum + m.monthlyDues, 0),
-      accrued: filtered.reduce((sum, m) => sum + m.totalAccrued, 0),
-      collected: filtered.reduce((sum, m) => sum + m.totalCollected, 0),
-      balance: filtered.reduce((sum, m) => sum + m.balance, 0),
+      annualScholarship: filtered.reduce((sum, m) => sum + m.annualScholarship, 0),
+      annualDues: filtered.reduce((sum, m) => sum + m.annualDues, 0),
+      grandTotal: filtered.reduce((sum, m) => sum + m.grandTotal, 0),
     }
   }, [filtered])
 
@@ -117,32 +113,23 @@ export function MembersPage() {
       <section className="panel">
         <h2>Bağışçı Cari</h2>
         <p className="panel-subtitle">
-          Bağışçıları bir kez elle girin. Taahhüt edilen burs adedi her ay (Ekim–Haziran, sezonun 9 ayı) aylık burs
-          tutarı olarak cariye tahakkuk eder ve bakiyeye eklenir. Aylık aidat da her ay otomatik yazılır. Ödeme
-          geldikçe kişinin detayından tahsilat girin; bakiyeden düşer. İhtiyaç anında o kişinin cari dökümünü Excel
-          olarak alın.
+          Bağışçıları bir kez elle girin. Yıllık burs, aylık burs adedi × aylık burs tutarı × 10’dur (Ekim–Temmuz).
+          Yıllık aidat, aylık aidat × 12’dir. Genel toplam bu ikisinin toplamıdır. Ödeme gelince tutarı girin ve aidat
+          mı burs mu seçin; burs ödemesi yıllık burstan, aidat ödemesi yıllık aidattan düşer. Dökümü Excel’e alabilirsiniz.
         </p>
 
         <div className="prescreen-stats member-stats">
           <div className="prescreen-stat">
-            <span className="prescreen-stat__value">{totals.pledged}</span>
-            <span className="prescreen-stat__label">Taahhüt edilen burs</span>
+            <span className="prescreen-stat__value">{formatMoney(totals.annualScholarship)}</span>
+            <span className="prescreen-stat__label">Yıllık burs toplamı</span>
           </div>
           <div className="prescreen-stat">
-            <span className="prescreen-stat__value">{formatMoney(totals.monthlyScholarship)}</span>
-            <span className="prescreen-stat__label">Aylık burs</span>
-          </div>
-          <div className="prescreen-stat">
-            <span className="prescreen-stat__value">{formatMoney(totals.monthlyDues)}</span>
-            <span className="prescreen-stat__label">Aylık aidat</span>
-          </div>
-          <div className="prescreen-stat">
-            <span className="prescreen-stat__value">{formatMoney(totals.collected)}</span>
-            <span className="prescreen-stat__label">Toplam tahsilat</span>
+            <span className="prescreen-stat__value">{formatMoney(totals.annualDues)}</span>
+            <span className="prescreen-stat__label">Yıllık aidat toplamı</span>
           </div>
           <div className="prescreen-stat member-stat--balance">
-            <span className="prescreen-stat__value">{formatMoney(totals.balance)}</span>
-            <span className="prescreen-stat__label">Toplam bakiye (alacak)</span>
+            <span className="prescreen-stat__value">{formatMoney(totals.grandTotal)}</span>
+            <span className="prescreen-stat__label">Genel toplam</span>
           </div>
         </div>
 
@@ -214,15 +201,13 @@ export function MembersPage() {
             <table className="data-table data-table--nowrap">
               <thead>
                 <tr>
-                  <th>Bağışçı</th>
-                  <th className="num">Burs adedi</th>
-                  <th className="num">Aylık burs</th>
-                  <th className="num">Aylık aidat</th>
-                  <th>Kim arasın</th>
-                  <th>Başlangıç</th>
-                  <th className="num">Tahakkuk</th>
-                  <th className="num">Tahsilat</th>
-                  <th className="num">Bakiye</th>
+                  <th>Ad soyad</th>
+                  <th className="num">Aylık burs adedi</th>
+                  <th className="num">Aylık burs tutarı</th>
+                  <th className="num">Aylık aidat tutarı</th>
+                  <th className="num">Yıllık aidat toplamı</th>
+                  <th className="num">Yıllık burs toplamı</th>
+                  <th className="num">Genel toplam</th>
                   <th />
                 </tr>
               </thead>
@@ -234,15 +219,13 @@ export function MembersPage() {
                       {!m.active && <span className="badge badge--muted"> Pasif</span>}
                     </td>
                     <td className="num">{m.pledgedScholarships}</td>
-                    <td className="num">{formatMoney(m.monthlyScholarship)}</td>
+                    <td className="num">{formatMoney(m.scholarshipUnit)}</td>
                     <td className="num">{formatMoney(m.monthlyDues)}</td>
-                    <td>{m.followUpBy ?? '—'}</td>
-                    <td>{formatYearMonth(m.accrualStart)}</td>
-                    <td className="num">{formatMoney(m.totalAccrued)}</td>
-                    <td className="num">{formatMoney(m.totalCollected)}</td>
+                    <td className="num">{formatMoney(m.annualDues)}</td>
+                    <td className="num">{formatMoney(m.annualScholarship)}</td>
                     <td className="num">
-                      <span className={`badge ${m.balance > 0 ? 'badge--danger' : 'badge--success'}`}>
-                        {formatMoney(m.balance)}
+                      <span className={`badge ${m.grandTotal > 0 ? 'badge--danger' : 'badge--success'}`}>
+                        {formatMoney(m.grandTotal)}
                       </span>
                     </td>
                     <td>

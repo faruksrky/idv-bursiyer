@@ -85,6 +85,16 @@ export interface MemberSummary {
   totalAccrued: number
   totalCollected: number
   balance: number
+  bursBalance: number
+  aidatBalance: number
+  /** Bir bursun aylık tutarı. */
+  scholarshipUnit: number
+  /** Kalan yıllık burs (adet × tutar × 10 − burs tahsilatı). */
+  annualScholarship: number
+  /** Kalan yıllık aidat (aylık × 12 − aidat tahsilatı). */
+  annualDues: number
+  /** Kalan genel toplam (yıllık burs + yıllık aidat). */
+  grandTotal: number
 }
 
 export interface MemberBody {
@@ -97,7 +107,12 @@ export interface MemberBody {
   note: string | null
 }
 
-export type MemberTransactionType = 'BURS_TAHAKKUK' | 'AIDAT_TAHAKKUK' | 'TAHSILAT'
+export type MemberTransactionType =
+  | 'BURS_TAHAKKUK'
+  | 'AIDAT_TAHAKKUK'
+  | 'BURS_TAHSILAT'
+  | 'AIDAT_TAHSILAT'
+  | 'TAHSILAT'
 
 export interface MemberTransaction {
   id: number
@@ -538,7 +553,10 @@ export const api = {
   updateMember: (id: number, body: MemberBody) =>
     request<MemberSummary>(`/api/v1/members/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   memberTransactions: (id: number) => request<MemberTransaction[]>(`/api/v1/members/${id}/transactions`),
-  addMemberCollection: (id: number, body: { transactionDate: string; amount: number; description: string | null }) =>
+  addMemberCollection: (
+    id: number,
+    body: { transactionDate: string; amount: number; description: string | null; kind: 'BURS' | 'AIDAT' },
+  ) =>
     request<MemberSummary>(`/api/v1/members/${id}/collections`, { method: 'POST', body: JSON.stringify(body) }),
   deleteMemberCollection: (transactionId: number) =>
     request<MemberSummary>(`/api/v1/members/transactions/${transactionId}`, { method: 'DELETE' }),

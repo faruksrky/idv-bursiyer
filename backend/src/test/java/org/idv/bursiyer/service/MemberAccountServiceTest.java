@@ -1,7 +1,9 @@
 package org.idv.bursiyer.service;
 
+import org.idv.bursiyer.domain.MemberTransactionType;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
+import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Set;
@@ -32,14 +34,34 @@ class MemberAccountServiceTest {
     }
 
     @Test
-    void defaultSeasonHasNineScholarshipMonths() {
-        assertEquals(9, MemberAccountService.DEFAULT_SCHOLARSHIP_MONTHS.size());
+    void defaultSeasonHasTenScholarshipMonths() {
+        assertEquals(10, MemberAccountService.DEFAULT_SCHOLARSHIP_MONTHS.size());
+        assertTrue(MemberAccountService.DEFAULT_SCHOLARSHIP_MONTHS.contains(7));
+    }
+
+    @Test
+    void annualTotalsMultiplyScholarshipByTenAndDuesByTwelve() {
+        assertEquals(new BigDecimal("60000.00"),
+                MemberAccountService.annualScholarshipGross(2, new BigDecimal("3000")));
+        assertEquals(new BigDecimal("12000.00"),
+                MemberAccountService.annualDuesGross(new BigDecimal("1000")));
+        assertEquals(0, new BigDecimal("72000.00").compareTo(
+                MemberAccountService.annualScholarshipGross(2, new BigDecimal("3000"))
+                        .add(MemberAccountService.annualDuesGross(new BigDecimal("1000")))));
     }
 
     @Test
     void parsesAccrualStart() {
         assertEquals(YearMonth.of(2026, 10), MemberAccountService.parsePeriod("2026-10"));
         assertThrows(ResponseStatusException.class, () -> MemberAccountService.parsePeriod("10/2026"));
+    }
+
+    @Test
+    void collectionKindSelectsWhichBalanceDrops() {
+        assertEquals(MemberTransactionType.BURS_TAHSILAT, MemberAccountService.collectionType("burs"));
+        assertEquals(MemberTransactionType.AIDAT_TAHSILAT, MemberAccountService.collectionType("AIDAT"));
+        assertThrows(ResponseStatusException.class, () -> MemberAccountService.collectionType(null));
+        assertThrows(ResponseStatusException.class, () -> MemberAccountService.collectionType("diger"));
     }
 
     @Test

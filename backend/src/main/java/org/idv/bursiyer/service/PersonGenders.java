@@ -11,7 +11,7 @@ public final class PersonGenders {
     private static final Locale TR = Locale.forLanguageTag("tr");
 
     private static final Set<String> FEMALE = Set.of(
-            "adile", "asya", "aylin", "ayse", "ayşe", "ayşegül", "ayşenur", "azra",
+            "adile", "asya", "ayisha", "aylin", "ayse", "ayşe", "ayşegül", "ayşenur", "azra",
             "gulfidan", "gülfidan", "hayru", "kiymet", "kıymet", "seymanur", "şeymanur",
             "banu", "basak", "başak", "berra", "betul", "betül", "beyza", "binnaz", "busra", "büşra",
             "ceren", "cevriye", "defne", "dilek", "dilara", "dilan", "doğa", "duru",

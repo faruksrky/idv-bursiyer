@@ -41,6 +41,7 @@ export function MemberDetailPage() {
   const queryClient = useQueryClient()
   const [collectionDate, setCollectionDate] = useState(todayIso())
   const [collectionAmount, setCollectionAmount] = useState('')
+  const [collectionKind, setCollectionKind] = useState<'AIDAT' | 'BURS'>('AIDAT')
   const [collectionNote, setCollectionNote] = useState('')
   const [edit, setEdit] = useState<EditDraft | null>(null)
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
@@ -63,12 +64,17 @@ export function MemberDetailPage() {
   }
 
   const collectionMutation = useMutation({
-    mutationFn: (body: { transactionDate: string; amount: number; description: string | null }) =>
+    mutationFn: (body: { transactionDate: string; amount: number; description: string | null; kind: 'AIDAT' | 'BURS' }) =>
       api.addMemberCollection(memberId, body),
-    onSuccess: () => {
+    onSuccess: (_data, body) => {
       setCollectionAmount('')
       setCollectionNote('')
-      setMessage({ type: 'success', text: 'Tahsilat kaydedildi, bakiyeden düşüldü.' })
+      setMessage({
+        type: 'success',
+        text: body.kind === 'BURS'
+          ? 'Burs tahsilatı kaydedildi, yıllık burs toplamından ve genel toplamdan düşüldü.'
+          : 'Aidat tahsilatı kaydedildi, yıllık aidat toplamından ve genel toplamdan düşüldü.',
+      })
       refresh()
     },
     onError: (error) => setMessage({ type: 'error', text: errorText(error, 'Tahsilat kaydedilemedi.') }),
@@ -117,6 +123,7 @@ export function MemberDetailPage() {
       transactionDate: collectionDate,
       amount,
       description: collectionNote.trim() || null,
+      kind: collectionKind,
     })
   }
 
@@ -153,8 +160,9 @@ export function MemberDetailPage() {
           <div>
             <h2>{member.fullName} {!member.active && <span className="badge badge--muted">Pasif</span>}</h2>
             <p className="panel-subtitle">
-              {member.pledgedScholarships} burs × aylık = {formatMoney(member.monthlyScholarship)} · Aylık aidat{' '}
-              {formatMoney(member.monthlyDues)} · Kim arasın: {member.followUpBy ?? '—'} · Başlangıç:{' '}
+              {member.pledgedScholarships} burs × {formatMoney(member.scholarshipUnit)} × 10 ay = yıllık burs{' '}
+              {formatMoney(member.annualScholarship)} · Aylık aidat {formatMoney(member.monthlyDues)} × 12 = yıllık aidat{' '}
+              {formatMoney(member.annualDues)} · Kim arasın: {member.followUpBy ?? '—'} · Başlangıç:{' '}
               {formatYearMonth(member.accrualStart)}
             </p>
           </div>
@@ -170,16 +178,20 @@ export function MemberDetailPage() {
 
         <div className="prescreen-stats member-stats">
           <div className="prescreen-stat">
-            <span className="prescreen-stat__value">{formatMoney(member.totalAccrued)}</span>
-            <span className="prescreen-stat__label">Toplam tahakkuk</span>
+            <span className="prescreen-stat__value">{formatMoney(member.annualScholarship)}</span>
+            <span className="prescreen-stat__label">Yıllık burs toplamı</span>
+          </div>
+          <div className="prescreen-stat">
+            <span className="prescreen-stat__value">{formatMoney(member.annualDues)}</span>
+            <span className="prescreen-stat__label">Yıllık aidat toplamı</span>
           </div>
           <div className="prescreen-stat">
             <span className="prescreen-stat__value">{formatMoney(member.totalCollected)}</span>
             <span className="prescreen-stat__label">Toplam tahsilat</span>
           </div>
           <div className="prescreen-stat member-stat--balance">
-            <span className="prescreen-stat__value">{formatMoney(member.balance)}</span>
-            <span className="prescreen-stat__label">Bakiye</span>
+            <span className="prescreen-stat__value">{formatMoney(member.grandTotal)}</span>
+            <span className="prescreen-stat__label">Genel toplam</span>
           </div>
         </div>
 
@@ -228,11 +240,22 @@ export function MemberDetailPage() {
 
       <section className="panel">
         <h3>Tahsilat gir</h3>
+        <p className="panel-subtitle">
+          Gelen tutarı yazın. Burs seçilirse yıllık burs toplamından, aidat seçilirse yıllık aidat toplamından düşer. Genel toplam ikisinin toplamıdır.
+        </p>
         <form className="program-add-form" onSubmit={handleCollection}>
           <div className="filter-select">
             <label className="filter-select__label" htmlFor="col-date">Tarih</label>
             <input id="col-date" className="program-field" type="date" value={collectionDate}
               onChange={(e) => setCollectionDate(e.target.value)} />
+          </div>
+          <div className="filter-select">
+            <label className="filter-select__label" htmlFor="col-kind">Ne için</label>
+            <select id="col-kind" className="program-field" value={collectionKind}
+              onChange={(e) => setCollectionKind(e.target.value as 'AIDAT' | 'BURS')}>
+              <option value="AIDAT">Aidat</option>
+              <option value="BURS">Burs</option>
+            </select>
           </div>
           <div className="filter-select">
             <label className="filter-select__label" htmlFor="col-amount">Tutar (TL)</label>
@@ -285,7 +308,7 @@ export function MemberDetailPage() {
                     <td className="num">{formatMoney(row.balance)}</td>
                     <td>{row.createdBy ?? '—'}</td>
                     <td>
-                      {row.type === 'TAHSILAT' && (
+                      {row.type !== 'BURS_TAHAKKUK' && row.type !== 'AIDAT_TAHAKKUK' && (
                         <button
                           type="button"
                           className="btn-secondary"

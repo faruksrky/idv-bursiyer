@@ -42,7 +42,10 @@ public class MemberAccountService {
     static final String SCHOLARSHIP_AMOUNT_KEY = "monthly_scholarship_amount";
     static final String SCHOLARSHIP_MONTHS_KEY = "member_scholarship_months";
     static final BigDecimal DEFAULT_SCHOLARSHIP_AMOUNT = new BigDecimal("3000");
-    static final Set<Integer> DEFAULT_SCHOLARSHIP_MONTHS = Set.of(10, 11, 12, 1, 2, 3, 4, 5, 6);
+    /** Burs yılı 10 aydır: Ekim–Temmuz. Aidat takvim yılı boyunca, 12 ay. */
+    static final int SCHOLARSHIP_MONTH_COUNT = 10;
+    static final int DUES_MONTH_COUNT = 12;
+    static final Set<Integer> DEFAULT_SCHOLARSHIP_MONTHS = Set.of(10, 11, 12, 1, 2, 3, 4, 5, 6, 7);
 
     private static final ZoneId ISTANBUL = ZoneId.of("Europe/Istanbul");
     private static final Locale TR = Locale.forLanguageTag("tr");
@@ -245,13 +248,14 @@ public class MemberAccountService {
         if (description != null && description.length() > 500) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Açıklama en fazla 500 karakter olabilir");
         }
+        MemberTransactionType type = collectionType(request.kind());
 
         MemberTransaction t = new MemberTransaction();
         t.setMember(member);
-        t.setType(MemberTransactionType.TAHSILAT);
+        t.setType(type);
         t.setTransactionDate(date);
         t.setAmount(request.amount().setScale(2, RoundingMode.HALF_UP));
-        t.setDescription(description != null ? description : "Tahsilat");
+        t.setDescription(description != null ? description : type.label());
         t.setCreatedBy(currentUserService.currentEvaluator().name());
         transactionRepository.save(t);
         return getMember(memberId);
@@ -262,7 +266,7 @@ public class MemberAccountService {
     public MemberSummaryResponse deleteCollection(Long transactionId) {
         MemberTransaction t = transactionRepository.findById(transactionId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Hareket bulunamadı"));
-        if (t.getType() != MemberTransactionType.TAHSILAT) {
+        if (t.getType().isAccrual()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Yalnızca tahsilat kayıtları silinebilir");
         }
         Long memberId = t.getMember().getId();
@@ -278,20 +282,32 @@ public class MemberAccountService {
     }
 
     private MemberSummaryResponse summarize(Member member, List<MemberTransaction> transactions, BigDecimal unit) {
-        BigDecimal accrued = BigDecimal.ZERO;
-        BigDecimal collected = BigDecimal.ZERO;
+        BigDecimal bursAccrued = BigDecimal.ZERO;
+        BigDecimal aidatAccrued = BigDecimal.ZERO;
+        BigDecimal bursCollected = BigDecimal.ZERO;
+        BigDecimal aidatCollected = BigDecimal.ZERO;
+        BigDecimal otherCollected = BigDecimal.ZERO;
         for (MemberTransaction t : transactions) {
-            if (t.getType().isAccrual()) {
-                accrued = accrued.add(t.getAmount());
-            } else {
-                collected = collected.add(t.getAmount());
+            switch (t.getType()) {
+                case BURS_TAHAKKUK -> bursAccrued = bursAccrued.add(t.getAmount());
+                case AIDAT_TAHAKKUK -> aidatAccrued = aidatAccrued.add(t.getAmount());
+                case BURS_TAHSILAT -> bursCollected = bursCollected.add(t.getAmount());
+                case AIDAT_TAHSILAT -> aidatCollected = aidatCollected.add(t.getAmount());
+                case TAHSILAT -> otherCollected = otherCollected.add(t.getAmount());
             }
         }
+        BigDecimal accrued = bursAccrued.add(aidatAccrued);
+        BigDecimal collected = bursCollected.add(aidatCollected).add(otherCollected);
+        BigDecimal unitAmount = unit.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal annualScholarship = annualScholarshipGross(member.getPledgedScholarships(), unitAmount)
+                .subtract(bursCollected);
+        BigDecimal annualDues = annualDuesGross(member.getMonthlyDues()).subtract(aidatCollected);
+        BigDecimal grandTotal = annualScholarship.add(annualDues).subtract(otherCollected);
         return new MemberSummaryResponse(
                 member.getId(),
                 member.getFullName(),
                 member.getPledgedScholarships(),
-                unit.multiply(BigDecimal.valueOf(member.getPledgedScholarships())).setScale(2, RoundingMode.HALF_UP),
+                unitAmount.multiply(BigDecimal.valueOf(member.getPledgedScholarships())).setScale(2, RoundingMode.HALF_UP),
                 member.getMonthlyDues(),
                 member.getFollowUpBy(),
                 YearMonth.from(member.getAccrualStart()).toString(),
@@ -299,8 +315,37 @@ public class MemberAccountService {
                 member.getNote(),
                 accrued,
                 collected,
-                accrued.subtract(collected)
+                accrued.subtract(collected),
+                bursAccrued.subtract(bursCollected),
+                aidatAccrued.subtract(aidatCollected),
+                unitAmount,
+                annualScholarship,
+                annualDues,
+                grandTotal
         );
+    }
+
+    /** Yıllık burs taahhüdü: aylık burs adedi × aylık burs tutarı × 10. */
+    static BigDecimal annualScholarshipGross(int count, BigDecimal unitAmount) {
+        return unitAmount.multiply(BigDecimal.valueOf(count))
+                .multiply(BigDecimal.valueOf(SCHOLARSHIP_MONTH_COUNT))
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** Yıllık aidat taahhüdü: aylık aidat × 12. */
+    static BigDecimal annualDuesGross(BigDecimal monthlyDues) {
+        return monthlyDues.multiply(BigDecimal.valueOf(DUES_MONTH_COUNT)).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    static MemberTransactionType collectionType(String kind) {
+        if (kind == null || kind.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tahsilatın aidat mı burs mu olduğunu seçin");
+        }
+        return switch (kind.trim().toUpperCase(Locale.ROOT)) {
+            case "BURS" -> MemberTransactionType.BURS_TAHSILAT;
+            case "AIDAT" -> MemberTransactionType.AIDAT_TAHSILAT;
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tahsilat türü burs veya aidat olmalı");
+        };
     }
 
     private void apply(Member member, MemberRequest request, boolean creating) {

@@ -8,6 +8,7 @@ import { LoadingButton } from '../components/ui/LoadingButton'
 import { Snackbar } from '../components/ui/Snackbar'
 import { parseApiErrorMessage } from '../utils/attendance'
 import {
+  isLegacyMonthlyProgram,
   programGenderLabel,
   programGenderOptions,
   seasonOfDate,
@@ -54,14 +55,19 @@ export function EducationsPage() {
     setDrafts(Object.fromEntries((programsQuery.data ?? []).map((program) => [program.id, draftFrom(program)])))
   }, [programsQuery.data])
 
+  const educations = useMemo(
+    () => (programsQuery.data ?? []).filter((program) => !isLegacyMonthlyProgram(program.name)),
+    [programsQuery.data],
+  )
+
   const byMonth = useMemo(() => {
     const groups = new Map<string, ProgramSummary[]>()
-    for (const program of programsQuery.data ?? []) {
+    for (const program of educations) {
       const key = `${program.year}-${program.month}`
       groups.set(key, [...(groups.get(key) ?? []), program])
     }
     return groups
-  }, [programsQuery.data])
+  }, [educations])
 
   function invalidatePrograms() {
     void queryClient.invalidateQueries({ queryKey: ['season-programs'] })
@@ -129,7 +135,7 @@ export function EducationsPage() {
     updateMutation.mutate({ id: program.id, draft })
   }
 
-  const totalPrograms = programsQuery.data?.length ?? 0
+  const totalPrograms = educations.length
 
   return (
     <div className="page-stack">
@@ -207,12 +213,12 @@ export function EducationsPage() {
 
         {programsQuery.data && totalPrograms > 0 && (
           <div className="education-season">
-            {seasonMonths(academicYear).map(({ year, month }) => {
+            {seasonMonths(academicYear).flatMap(({ year, month }) => {
               const programs = byMonth.get(`${year}-${month}`) ?? []
-              return (
+              if (programs.length === 0) return []
+              return [
                 <div key={`${year}-${month}`} className="program-event-list">
                   <h3>{formatPeriod(year, month)}</h3>
-                  {programs.length === 0 && <p className="education-empty">Bu ay eğitim yok.</p>}
                   {programs.map((program) => {
                     const draft = drafts[program.id] ?? draftFrom(program)
                     const unchanged = draftsEqual(draft, draftFrom(program))
@@ -270,8 +276,8 @@ export function EducationsPage() {
                       </form>
                     )
                   })}
-                </div>
-              )
+                </div>,
+              ]
             })}
           </div>
         )}

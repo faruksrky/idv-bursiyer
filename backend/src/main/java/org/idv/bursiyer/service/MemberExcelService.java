@@ -174,9 +174,12 @@ public class MemberExcelService {
         Sheet sheet = workbook.createSheet("Cari döküm");
         int r = 0;
         r = info(sheet, header, r, "Bağışçı", member.fullName());
-        r = info(sheet, header, r, "Taahhüt edilen burs", member.pledgedScholarships() + " adet");
-        r = infoMoney(sheet, header, moneyStyle, r, "Aylık burs", member.monthlyScholarship());
-        r = infoMoney(sheet, header, moneyStyle, r, "Aylık aidat", member.monthlyDues());
+        r = info(sheet, header, r, "Aylık burs adedi", member.pledgedScholarships() + " adet");
+        r = infoMoney(sheet, header, moneyStyle, r, "Aylık burs tutarı", member.scholarshipUnit());
+        r = infoMoney(sheet, header, moneyStyle, r, "Aylık aidat tutarı", member.monthlyDues());
+        r = infoMoney(sheet, header, moneyStyle, r, "Yıllık burs toplamı", member.annualScholarship());
+        r = infoMoney(sheet, header, moneyStyle, r, "Yıllık aidat toplamı", member.annualDues());
+        r = infoMoney(sheet, header, moneyStyle, r, "Genel toplam", member.grandTotal());
         r = info(sheet, header, r, "Tahakkuk başlangıcı", member.accrualStart());
         r = info(sheet, header, r, "Döküm tarihi", LocalDate.now().toString());
         r++;
@@ -226,21 +229,20 @@ public class MemberExcelService {
         moneyStyle.setDataFormat(workbook.createDataFormat().getFormat("#,##0.00"));
         Sheet sheet = workbook.createSheet("Bağışçı carileri");
         excelService.writeHeaderRow(sheet, header,
-                "Ad soyad", "Burs adedi", "Aylık burs", "Aylık aidat", "Kim arasın", "Başlangıç",
-                "Toplam tahakkuk", "Toplam tahsilat", "Bakiye", "Durum");
+                "Ad soyad", "Aylık burs adedi", "Aylık burs tutarı", "Aylık aidat tutarı",
+                "Yıllık aidat toplamı", "Yıllık burs toplamı", "Genel toplam", "Kim arasın", "Durum");
         int r = 1;
         for (MemberSummaryResponse m : members) {
             Row row = sheet.createRow(r++);
             excelService.writeCell(row, 0, m.fullName());
             excelService.writeCell(row, 1, m.pledgedScholarships());
-            money(row, 2, m.monthlyScholarship(), moneyStyle);
+            money(row, 2, m.scholarshipUnit(), moneyStyle);
             money(row, 3, m.monthlyDues(), moneyStyle);
-            excelService.writeCell(row, 4, m.followUpBy());
-            excelService.writeCell(row, 5, m.accrualStart());
-            money(row, 6, m.totalAccrued(), moneyStyle);
-            money(row, 7, m.totalCollected(), moneyStyle);
-            money(row, 8, m.balance(), moneyStyle);
-            excelService.writeCell(row, 9, m.active() ? "Aktif" : "Pasif");
+            money(row, 4, m.annualDues(), moneyStyle);
+            money(row, 5, m.annualScholarship(), moneyStyle);
+            money(row, 6, m.grandTotal(), moneyStyle);
+            excelService.writeCell(row, 7, m.followUpBy());
+            excelService.writeCell(row, 8, m.active() ? "Aktif" : "Pasif");
         }
         return excelService.toBytes(workbook);
     }

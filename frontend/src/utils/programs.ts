@@ -17,6 +17,11 @@ export function programGenderLabel(gender: GenderFilter | null | undefined): str
   return 'Karma'
 }
 
+/** Eski katılım ekranının ay başına açtığı kayıt: "10/2026 Bursiyer Programı". Eğitim değildir. */
+export function isLegacyMonthlyProgram(name: string): boolean {
+  return /^\d{1,2}\/\d{4}\s+Bursiyer Programı$/i.test(name.trim())
+}
+
 /** Sezon ayları: Ekim → Temmuz. academicYear=2026 → Ekim 2026 … Temmuz 2027. */
 export function seasonMonths(academicYear: number): { year: number; month: number }[] {
   return [10, 11, 12, 1, 2, 3, 4, 5, 6, 7].map((month) => ({

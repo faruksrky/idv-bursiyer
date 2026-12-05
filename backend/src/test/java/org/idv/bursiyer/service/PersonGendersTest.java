@@ -19,6 +19,7 @@ class PersonGendersTest {
         assertEquals(PersonGenders.KIZ, PersonGenders.fromName("ZAINA"));
         assertEquals(PersonGenders.KIZ, PersonGenders.fromName("Hayrünnisa"));
         assertEquals(PersonGenders.KIZ, PersonGenders.fromName("Hayrunnisa"));
+        assertEquals(PersonGenders.KIZ, PersonGenders.fromName("Ayisha Abdallah"));
         assertEquals(PersonGenders.KIZ, PersonGenders.fromName("Zeynep Yaren"));
         assertEquals(PersonGenders.ERKEK, PersonGenders.fromName("Mustafa Ekren"));
     }
@@ -28,6 +29,7 @@ class PersonGendersTest {
         assertEquals(PersonGenders.ERKEK, genderOf("Vedat Dartan"));
         assertEquals(PersonGenders.KIZ, genderOf("Hiranur Hafsa Ünal"));
         assertEquals(PersonGenders.KIZ, genderOf("Süveybe Yeşilyurt"));
+        assertEquals(PersonGenders.KIZ, genderOf("Ayisha Abdallah Muktar"));
         assertEquals(PersonGenders.KIZ, genderOf("Zaına I. F. Alkhazendar"));
     }
 
